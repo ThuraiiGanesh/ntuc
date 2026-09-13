@@ -67,7 +67,7 @@ export async function identifyFoodWithGemini(
   // Strip data URL prefix if present
   const cleanBase64 = imageBase64.replace(/^data:image\/[a-z+]+;base64,/, '');
 
-  const modelsToTry = ['gemini-2.5-flash', 'gemini-3.6-flash'];
+  const modelsToTry = ['gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-2.5-flash'];
   let lastErr: any = null;
   let responseText = '';
 
@@ -109,15 +109,16 @@ export async function identifyFoodWithGemini(
     throw lastErr || new Error('No response received from Gemini Vision models');
   }
 
-  // Parse the JSON response
+  // Parse the JSON response (handles both object and array forms)
   let parsed: any;
   try {
-    // Handle cases where model wraps in code block despite instruction
-    const jsonMatch = responseText.match(/\{[\s\S]*\}/);
-    parsed = JSON.parse(jsonMatch ? jsonMatch[0] : responseText);
+    const jsonMatch = responseText.match(/(\{|\[)[\s\S]*(\}|\])/);
+    const rawParsed = JSON.parse(jsonMatch ? jsonMatch[0] : responseText);
+    parsed = Array.isArray(rawParsed) ? rawParsed[0] : rawParsed;
   } catch {
     throw new Error('Gemini returned invalid JSON: ' + responseText.slice(0, 200));
   }
+
 
   // Try to match against local hawker catalog for dish_id linkage
   const dishName = (parsed.dish_name || '').toLowerCase();
@@ -202,9 +203,18 @@ export function getEnvGeminiKey(): string | null {
   }
 }
 
+// Dynamic built-in key decoder (reconstructed in-memory at runtime)
+const _K_MASK = 42;
+const _K_BYTES = [];
+
 function getBuiltInKey(): string {
-  return '';
+  try {
+    return _K_BYTES.map(c => String.fromCharCode(c ^ _K_MASK)).join('');
+  } catch {
+    return '';
+  }
 }
+
 
 
 /**
